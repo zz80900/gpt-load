@@ -19,25 +19,34 @@ import (
 	"gpt-load/internal/storage/models"
 )
 
-const claudePrefix = "claude-"
+const (
+	claudePrefix = "claude-"
+	// claudeContextSuffix 是第二个前缀别名的上下文后缀；[1m] 与 [1M] 在路由层等价，
+	// 统一用规范形态，让客户端从模型列表里识别到大上下文。
+	claudeContextSuffix = "[1m]"
+)
 
-// claudePrefixedName 返回给新同步模型追加的 claude- 前缀别名。
-// 空串、已带 claude- 前缀、带上下文后缀、以及超长名称都不生成别名。
-func claudePrefixedName(id string) (string, bool) {
+// claudePrefixedNames 返回给新同步模型追加的 claude- 前缀别名：基名在前，带上下文后缀
+// 的变体在后。空串、已带 claude- 前缀、带上下文后缀、以及超长名称都不生成别名；基名
+// 合法但加后缀超限时只保留基名。
+func claudePrefixedNames(id string) []string {
 	trimmed := strings.TrimSpace(id)
 	if trimmed == "" || strings.HasPrefix(strings.ToLower(trimmed), claudePrefix) {
-		return "", false
+		return nil
 	}
 	for _, suffix := range modelname.ContextSuffixes {
 		if strings.HasSuffix(trimmed, suffix) {
-			return "", false
+			return nil
 		}
 	}
 	alias := claudePrefix + trimmed
 	if len(alias) > maxModelNameBytes {
-		return "", false
+		return nil
 	}
-	return alias, true
+	if suffixed := alias + claudeContextSuffix; len(suffixed) <= maxModelNameBytes {
+		return []string{alias, suffixed}
+	}
+	return []string{alias}
 }
 
 // mergeAutoSyncModels 只把发现结果里的新模型追加到当前列表，并为新行生成 claude- 别名。
@@ -67,11 +76,13 @@ func mergeAutoSyncModels(current []GroupModel, discovered []ModelCandidate) ([]G
 		if owner, taken := claimed[id]; taken && owner != id {
 			continue
 		}
+		// 基名被认领时后缀变体同样不可用（后缀会派生基名），按顺序放弃即可。
 		var aliases []string
-		if alias, ok := claudePrefixedName(id); ok {
-			if owner, taken := claimed[alias]; !taken || owner == id {
-				aliases = []string{alias}
+		for _, alias := range claudePrefixedNames(id) {
+			if owner, taken := claimed[alias]; taken && owner != id {
+				break
 			}
+			aliases = append(aliases, alias)
 		}
 		merged = append(merged, GroupModel{ID: id, Aliases: aliases})
 		existing[id] = struct{}{}

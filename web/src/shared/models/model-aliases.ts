@@ -91,22 +91,30 @@ const claudePrefix = 'claude-'
 /** 上下文后缀，与后端 modelname.ContextSuffixes 同形。 */
 const contextSuffixes = ['[1M]', '[1m]']
 
+/** 第二个前缀别名使用的上下文后缀，与后端 control.claudeContextSuffix 同源。 */
+const claudeAliasSuffix = '[1m]'
+
 /** 服务端别名长度上限，与后端 group_write.go 的 maxModelNameBytes 一致。 */
 const maxModelNameBytes = 255
 
 /**
- * 同步新增模型要补的 claude- 前缀别名；不适用时返回 null。
+ * 同步新增模型要补的 claude- 前缀别名：基名在前，带上下文后缀的变体在后；不适用时
+ * 返回空数组。
  *
- * 与后端 claudePrefixedName 同规则：空 ID、已带 claude- 前缀（大小写不敏感）、以上下文后缀
- * 结尾（带后缀的名字会额外认领基名，前缀叠加后撞名的概率不可控）、超过长度上限都不生成。
+ * 与后端 claudePrefixedNames 同规则：空 ID、已带 claude- 前缀（大小写不敏感）、以上下文后缀
+ * 结尾（带后缀的名字会额外认领基名，前缀叠加后撞名的概率不可控）、超过长度上限都不生成；
+ * 基名合法但加后缀超限时只保留基名。
  */
-export function claudePrefixedAlias(id: string): string | null {
+export function claudePrefixedAliases(id: string): string[] {
   const trimmed = id.trim()
-  if (trimmed === '' || trimmed.toLowerCase().startsWith(claudePrefix)) return null
-  if (contextSuffixes.some((suffix) => trimmed.endsWith(suffix))) return null
+  if (trimmed === '' || trimmed.toLowerCase().startsWith(claudePrefix)) return []
+  if (contextSuffixes.some((suffix) => trimmed.endsWith(suffix))) return []
   const alias = `${claudePrefix}${trimmed}`
-  if (new TextEncoder().encode(alias).length > maxModelNameBytes) return null
-  return alias
+  if (new TextEncoder().encode(alias).length > maxModelNameBytes) return []
+  const suffixed = `${alias}${claudeAliasSuffix}`
+  return new TextEncoder().encode(suffixed).length <= maxModelNameBytes
+    ? [alias, suffixed]
+    : [alias]
 }
 
 /**
@@ -131,8 +139,13 @@ export function withClaudePrefixedAliases<T extends ModelAliasDraft>(
     for (const alias of normalizeAliases(row.aliases ?? [], id)) claimed.add(alias)
   }
   return additions.map((addition) => {
-    const alias = claudePrefixedAlias(addition.id)
-    return { ...addition, aliases: alias !== null && !claimed.has(alias) ? [alias] : [] }
+    const aliases: string[] = []
+    // 基名被认领时后缀变体同样不可用（后缀会派生基名），按顺序放弃即可。
+    for (const alias of claudePrefixedAliases(addition.id)) {
+      if (claimed.has(alias)) break
+      aliases.push(alias)
+    }
+    return { ...addition, aliases }
   })
 }
 

@@ -17,27 +17,31 @@ import (
 	"gpt-load/internal/storage/models"
 )
 
-func TestClaudePrefixedName(t *testing.T) {
+func TestClaudePrefixedNames(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		id   string
-		want string
-		ok   bool
+		want []string
 	}{
-		{id: "gpt-4o", want: "claude-gpt-4o", ok: true},
-		{id: "  gpt-4o  ", want: "claude-gpt-4o", ok: true},
+		{id: "gpt-4o", want: []string{"claude-gpt-4o", "claude-gpt-4o[1m]"}},
+		{id: "  gpt-4o  ", want: []string{"claude-gpt-4o", "claude-gpt-4o[1m]"}},
 		{id: "claude-x"},
 		{id: "Claude-X"},
+		{id: "claude-x[1m]"},
+		{id: "Claude-X[1M]"},
 		{id: "x[1m]"},
 		{id: "x[1M]"},
 		{id: ""},
 		{id: "   "},
+		{id: strings.Repeat("a", maxModelNameBytes-len("claude-")), want: []string{
+			"claude-" + strings.Repeat("a", maxModelNameBytes-len("claude-")),
+		}},
 		{id: string(make([]byte, maxModelNameBytes-len("claude-")+1))},
 	}
 	for _, test := range tests {
-		got, ok := claudePrefixedName(test.id)
-		if ok != test.ok || got != test.want {
-			t.Errorf("claudePrefixedName(%q) = %q, %v; want %q, %v", test.id, got, ok, test.want, test.ok)
+		got := claudePrefixedNames(test.id)
+		if len(got) != len(test.want) || (len(got) > 0 && !reflect.DeepEqual(got, test.want)) {
+			t.Errorf("claudePrefixedNames(%q) = %q; want %q", test.id, got, test.want)
 		}
 	}
 }
@@ -49,7 +53,7 @@ func TestMergeAutoSyncModels(t *testing.T) {
 	merged, changed := mergeAutoSyncModels(current, []ModelCandidate{{ID: "fresh"}})
 	if !changed || !reflect.DeepEqual(merged, []GroupModel{
 		{ID: "kept", Aliases: []string{"alias-kept"}},
-		{ID: "fresh", Aliases: []string{"claude-fresh"}},
+		{ID: "fresh", Aliases: []string{"claude-fresh", "claude-fresh[1m]"}},
 	}) {
 		t.Fatalf("add = %#v changed=%v", merged, changed)
 	}

@@ -58,7 +58,7 @@ func TestGroupModelAutoSyncCoordinator(t *testing.T) {
 	waitForModels(t, fixture, onID, []GroupModel{
 		// 写入路径会规范化别名：无别名行落库为 []，不是 null。
 		{ID: "gpt-4o", Aliases: []string{}},
-		{ID: "fresh", Aliases: []string{"claude-fresh"}},
+		{ID: "fresh", Aliases: []string{"claude-fresh", "claude-fresh[1m]"}},
 	})
 	if got := loadCreatedGroupModels(t, fixture, offID); len(got) != 1 || got[0].ID != "gpt-4o" {
 		t.Fatalf("disabled group changed = %#v", got)
@@ -116,7 +116,7 @@ func TestGroupModelAutoSyncIsolatesGroupFailure(t *testing.T) {
 	}
 	if got := loadCreatedGroupModels(t, fixture, second); !reflect.DeepEqual(got, []GroupModel{
 		{ID: "gpt-4o", Aliases: []string{}},
-		{ID: "added", Aliases: []string{"claude-added"}},
+		{ID: "added", Aliases: []string{"claude-added", "claude-added[1m]"}},
 	}) {
 		t.Fatalf("second group = %#v", got)
 	}

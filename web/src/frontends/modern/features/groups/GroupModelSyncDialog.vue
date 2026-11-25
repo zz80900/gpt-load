@@ -58,7 +58,7 @@ const removals = computed(() =>
     : current.filter((model) => !live.value.some((item) => item.id === model.id.trim())),
 )
 // 合并结果保留每行的既有别名（含隐藏的 claude-*[1m]，开关状态随之保留）；新增行补
-// claude-<id> 前缀别名，该名称已被组内认领时退回空别名。
+// claude-<id> 与 claude-<id>[1m] 前缀别名，被组内认领的名称按序放弃（基名被占用则两者都不补）。
 const next = computed<GroupDraftModel[]>(() => {
   const removed = new Set(removals.value.map((model) => model.key))
   let key = Math.max(-1, ...current.map((model) => model.key)) + 1
