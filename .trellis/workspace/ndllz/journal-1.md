@@ -247,3 +247,24 @@ Modern group creation failed before dispatch whenever a model row existed: begin
 ### Status
 
 [OK] **Completed**
+
+
+## Session 12: Auto-sync [1m] context suffix alias
+
+**Date**: 2026-11-25
+**Task**: Auto-sync [1m] context suffix alias
+**Branch**: `main`
+
+### Summary
+
+Auto-synced models now also get claude-<id>[1m] alongside claude-<id> (backend merge + frontend sync dialog mirror); ids already claude-prefixed or carrying a context suffix are skipped. Released private image v2.0.0-zz.44 (digest sha256:d1d5acbc..., latest advanced); fork-ci green with gofmt/go vet.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3a097990` | (see git log) |
+
+### Status
+
+[OK] **Completed**

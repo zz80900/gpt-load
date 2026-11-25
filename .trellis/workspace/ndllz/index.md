@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 11
-- **Last Active**: 2026-11-12
+- **Total Sessions**: 12
+- **Last Active**: 2026-11-25
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~249 | Active |
+| `journal-1.md` | ~270 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 12 | 2026-11-25 | Auto-sync [1m] context suffix alias | `3a097990` | `main` |
 | 11 | 2026-11-12 | Group create model save failure fix | `325ca357`, `2f61ee06` | `main` |
 | 10 | 2026-11-12 | New API Anthropic count_tokens 503 fix | `1b423e94`, `dd44d9a9` | `main` |
 | 9 | 2026-10-15 | 同步上游 30 提交并发布 v2.0.0-zz.22 | `da224aa7`, `7f8ebd86` | `main` |
