@@ -268,3 +268,25 @@ Auto-synced models now also get claude-<id>[1m] alongside claude-<id> (backend m
 ### Status
 
 [OK] **Completed**
+
+
+## Session 13: Sync upstream 10 commits and resolve issue #9
+
+**Date**: 2026-11-25
+**Task**: Sync upstream 10 commits and resolve issue #9
+**Branch**: `main`
+
+### Summary
+
+Merged upstream/main (10 commits) resolving long-standing conflicts: kept release.yml deleted, adopted upstream supportsDecisions while preserving fork alias-occupancy semantics, kept both sides' gateway tests, recomputed golden route digest, fixed two singular Alias usages. Verified channel/state/control/gateway/modelname tests and go vet locally with a portable Go 1.27.4 toolchain; Fork CI green; issue #9 closed.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a960a1e0` | (see git log) |
+| `9d71e0e3` | (see git log) |
+
+### Status
+
+[OK] **Completed**
