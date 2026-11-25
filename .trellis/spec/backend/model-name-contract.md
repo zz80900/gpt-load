@@ -356,3 +356,25 @@ key := fmt.Sprintf("%d\x00%s", group.row.ID, clientModel)  // detail side
 key := priceAssociationKey(group.ID, clientModel)
 ```
 
+### Merging upstream: three checks this fork always needs
+
+The fork diverged on model naming, so an upstream merge that touches model
+code can land green-looking and still be wrong. Run these after every merge:
+
+1. **Singular `ModelConfig.Alias`.** Upstream still constructs models with
+   `Alias: "name"`; the fork renamed the field to `Aliases []string`. `go vet
+   ./...` catches every occurrence (it compiles test files). Fix them to
+   `Aliases: []string{"name"}` — do not reintroduce a singular field.
+2. **`route_golden_test.go`.** Any route-set change — upstream's, the fork's,
+   or their union — invalidates `wantDigest`. Recompute it locally
+   (`go test ./internal/channel -run TestBuiltInRouteGolden` prints the actual
+   digest on failure). Never copy the upstream constant or guess.
+3. **`.github/workflows/release.yml`.** It is the upstream release channel
+   (Docker Hub, Windows installers). The fork publishes through
+   `private-image.yml`; if a merge brings `release.yml` back, delete it.
+
+Local Windows checkouts report false failures that Linux CI does not:
+`gofmt -l .` flags every file because the worktree is CRLF, and the SSE
+fixture tests fail because `*.sse` files are checked out with `\r\n`. Verify
+those only on CI, or convert the fixtures to LF first.
+
