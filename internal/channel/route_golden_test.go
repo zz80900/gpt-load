@@ -41,7 +41,7 @@ func TestBuiltInRouteGolden(t *testing.T) {
 	}
 
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(got, "\n"))))
-	const wantDigest = "ff98c2184434c10f13bd84d9088c2e3ef5c10b9abebf70819aae2b622b49604a"
+	const wantDigest = "a2341be805f867a293f70c90185495346236a2b98fcf33adb096032d8f61ba70"
 	if digest != wantDigest {
 		t.Fatalf("built-in routes changed: digest = %s, want %s\n%s", digest, wantDigest, strings.Join(got, "\n"))
 	}

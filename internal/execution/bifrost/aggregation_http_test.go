@@ -269,9 +269,10 @@ func TestAggregationGatewayRejectsUnsupportedOperations(t *testing.T) {
 				{http.MethodPost, "/v1/responses", `{"model":"public","input":"hello","background":true}`},
 				{http.MethodPost, "/v1/responses", `{"model":"public","input":"hello","conversation":"conv_123"}`},
 			}
+			// fork 契约：New API 渠道原生支持 Anthropic count_tokens（见 newapi.go
+			// 的路由声明），因此这里只保留仍不支持的 Gemini countTokens 用例。
 			if channelID == channel.NewAPI {
 				tests = append(tests,
-					requestCase{http.MethodPost, "/v1/messages/count_tokens", `{"model":"public","messages":[{"role":"user","content":"hello"}]}`},
 					requestCase{http.MethodPost, "/v1beta/models/public:countTokens", `{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`},
 				)
 			}
