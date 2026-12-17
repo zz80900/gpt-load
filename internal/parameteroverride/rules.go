@@ -32,11 +32,9 @@ var forbiddenRootFields = []string{"model", "stream", "store"}
 var ErrBodyTooLarge = errors.New("overridden request body exceeds size limit")
 
 type rule struct {
-	clientProtocol protocol.Protocol
-	model          string
-	modelPrefix    bool
-	set            map[string]any
-	remove         [][]string
+	compiledMatch
+	set    map[string]any
+	remove [][]string
 }
 
 // Rules is an immutable compiled ordered rule set.
@@ -94,9 +92,7 @@ func compileRule(raw map[string]json.RawMessage) (rule, int, error) {
 		if err != nil {
 			return rule{}, 0, err
 		}
-		entry.clientProtocol = match.clientProtocol
-		entry.model = match.model
-		entry.modelPrefix = match.modelPrefix
+		entry.compiledMatch = match
 	}
 	if rawSet, exists := raw["set"]; exists {
 		trimmed := bytes.TrimSpace(rawSet)
@@ -146,7 +142,8 @@ func compileRule(raw map[string]json.RawMessage) (rule, int, error) {
 type compiledMatch struct {
 	clientProtocol protocol.Protocol
 	model          string
-	modelPrefix    bool
+	leadingStar    bool
+	trailingStar   bool
 }
 
 func compileMatch(raw json.RawMessage) (compiledMatch, error) {
@@ -185,15 +182,10 @@ func compileMatch(raw json.RawMessage) (compiledMatch, error) {
 		if value == "" || strings.TrimSpace(value) != value {
 			return compiledMatch{}, fmt.Errorf("match.model must be omitted or contain a non-empty model")
 		}
-		wildcards := strings.Count(value, "*")
-		switch {
-		case wildcards == 0:
-			result.model = value
-		case wildcards == 1 && strings.HasSuffix(value, "*") && len(value) > 1:
-			result.model = strings.TrimSuffix(value, "*")
-			result.modelPrefix = true
-		default:
-			return compiledMatch{}, fmt.Errorf("match.model supports only one trailing prefix wildcard")
+		value, result.leadingStar = strings.CutPrefix(value, "*")
+		result.model, result.trailingStar = strings.CutSuffix(value, "*")
+		if result.model == "" || strings.Contains(result.model, "*") {
+			return compiledMatch{}, fmt.Errorf("match.model requires a model name with at most one wildcard at each end")
 		}
 	}
 	return result, nil
@@ -303,11 +295,9 @@ func (rules Rules) Clone() Rules {
 	cloned := Rules{entries: make([]rule, len(rules.entries))}
 	for index, entry := range rules.entries {
 		cloned.entries[index] = rule{
-			clientProtocol: entry.clientProtocol,
-			model:          entry.model,
-			modelPrefix:    entry.modelPrefix,
-			set:            cloneObject(entry.set),
-			remove:         clonePointers(entry.remove),
+			compiledMatch: entry.compiledMatch,
+			set:           cloneObject(entry.set),
+			remove:        clonePointers(entry.remove),
 		}
 	}
 	return cloned
@@ -403,7 +393,7 @@ func supports(clientProtocol protocol.Protocol, operation execution.Operation) b
 		return operation == execution.OperationImagesGenerate
 	case protocol.Rerank:
 		return operation == execution.OperationRerank
-	case protocol.Decisions, protocol.GeminiDecisions:
+	case protocol.Decisions, protocol.GeminiDecisions, protocol.OpenAIDecisions:
 		return operation == execution.OperationDecisionsCreate
 	case protocol.AudioSpeech:
 		return operation == execution.OperationAudioSpeech
@@ -414,7 +404,7 @@ func supports(clientProtocol protocol.Protocol, operation execution.Operation) b
 	}
 }
 
-func (entry rule) matches(clientProtocol protocol.Protocol, clientModel string) bool {
+func (entry compiledMatch) matches(clientProtocol protocol.Protocol, clientModel string) bool {
 	if entry.clientProtocol != "" && entry.clientProtocol != clientProtocol {
 		return false
 	}
@@ -425,7 +415,13 @@ func (entry rule) matches(clientProtocol protocol.Protocol, clientModel string) 
 	// 客户端会剥掉后缀发请求。无后缀时 Base 是恒等函数，既有行为逐字不变。
 	model := modelname.Base(entry.model)
 	clientModel = modelname.Base(clientModel)
-	if entry.modelPrefix {
+	if entry.leadingStar {
+		if entry.trailingStar {
+			return strings.Contains(clientModel, model)
+		}
+		return strings.HasSuffix(clientModel, model)
+	}
+	if entry.trailingStar {
 		return strings.HasPrefix(clientModel, model)
 	}
 	return clientModel == model

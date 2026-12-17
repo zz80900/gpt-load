@@ -22,7 +22,7 @@ func TestModelLimitsHTTPReadsPublishedCatalog(t *testing.T) {
 	manager := state.NewManager()
 	_, err := manager.Publish(state.CompileInput{
 		ChannelRegistry: channel.NewRegistry(),
-		Groups:          []state.GroupConfig{{ConnectionType: "api_key", ID: 1, Name: "test", ChannelID: channel.OpenAI, Params: json.RawMessage(`{}`), Models: []state.ModelConfig{{ID: "upstream", Alias: "alias"}}, Enabled: true}},
+		Groups:          []state.GroupConfig{{ConnectionType: "api_key", ID: 1, Name: "test", ChannelID: channel.OpenAI, Params: json.RawMessage(`{}`), Models: []state.ModelConfig{{ID: "upstream"}}, Enabled: true}},
 		AccessKeys:      []state.AccessKeyConfig{{ID: 1, Name: "client", KeyHash: keyService.Hash("gl-test"), Status: state.AccessKeyStatusActive}},
 	})
 	if err != nil {
