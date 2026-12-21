@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"gpt-load/internal/platform/jsonscan"
 )
 
 var (
@@ -191,6 +193,73 @@ func rewriteOptionalJSONField(body []byte, field, model string) ([]byte, error) 
 		return bytes.Clone(body), nil
 	}
 	return marshalRewrittenField(object, field, model)
+}
+
+// rewriteOptionalJSONFieldSplice 只扫描顶层对象并用字节拼接替换字段值，不解码其余
+// 字段（如图片响应的大体积 b64_json）。字段缺失时返回与入参共享底层数组的原正文，
+// 调用方不得修改返回值；无效 JSON、非对象根或重复字段回退到整对象解码路径。
+func rewriteOptionalJSONFieldSplice(body []byte, field, model string) ([]byte, error) {
+	if !json.Valid(body) {
+		return rewriteOptionalJSONField(body, field, model)
+	}
+	index := jsonscan.SkipSpace(body, 0)
+	if index >= len(body) || body[index] != '{' {
+		return rewriteOptionalJSONField(body, field, model)
+	}
+	index++
+	matches := 0
+	valueStart, valueEnd := 0, 0
+	for index < len(body) {
+		index = jsonscan.SkipSpace(body, index)
+		if index >= len(body) || body[index] == '}' {
+			break
+		}
+		if body[index] == ',' {
+			index++
+			continue
+		}
+		if body[index] != '"' {
+			return rewriteOptionalJSONField(body, field, model)
+		}
+		keyEnd, ok := jsonscan.StringEnd(body, index)
+		if !ok {
+			return rewriteOptionalJSONField(body, field, model)
+		}
+		var key string
+		if err := json.Unmarshal(body[index:keyEnd], &key); err != nil {
+			return rewriteOptionalJSONField(body, field, model)
+		}
+		index = jsonscan.SkipSpace(body, keyEnd)
+		if index >= len(body) || body[index] != ':' {
+			return rewriteOptionalJSONField(body, field, model)
+		}
+		index = jsonscan.SkipSpace(body, index+1)
+		end, ok := jsonscan.ValueEnd(body, index)
+		if !ok {
+			return rewriteOptionalJSONField(body, field, model)
+		}
+		if key == field {
+			matches++
+			valueStart, valueEnd = index, end
+		}
+		index = end
+	}
+	switch matches {
+	case 0:
+		return body, nil
+	case 1:
+		encoded, err := json.Marshal(model)
+		if err != nil {
+			return nil, fmt.Errorf("encode rewritten model: %w", err)
+		}
+		rewritten := make([]byte, 0, len(body)-(valueEnd-valueStart)+len(encoded))
+		rewritten = append(rewritten, body[:valueStart]...)
+		rewritten = append(rewritten, encoded...)
+		rewritten = append(rewritten, body[valueEnd:]...)
+		return rewritten, nil
+	default:
+		return rewriteOptionalJSONField(body, field, model)
+	}
 }
 
 func marshalRewrittenField(object map[string]json.RawMessage, field, model string) ([]byte, error) {

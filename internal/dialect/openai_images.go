@@ -176,7 +176,8 @@ func (*OpenAIImages) RewriteResponseModel(body []byte, model string) ([]byte, er
 	if err := validateModelRewriteTarget(model, false); err != nil {
 		return nil, err
 	}
-	return rewriteOptionalJSONField(body, "model", model)
+	// Images 响应可能携带数十 MB 的 b64_json，只替换顶层 model 值避免整包解码拷贝。
+	return rewriteOptionalJSONFieldSplice(body, "model", model)
 }
 
 func (*OpenAIImages) RequiresTerminalEvent() bool {

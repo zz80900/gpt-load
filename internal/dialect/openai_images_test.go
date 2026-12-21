@@ -180,3 +180,52 @@ func TestOpenAIImagesStandardRequestUsesGeneration(t *testing.T) {
 		t.Fatalf("metadata = %#v", metadata)
 	}
 }
+
+func TestOpenAIImagesResponseRewriteSplicesTopLevelModelOnly(t *testing.T) {
+	t.Parallel()
+
+	selected := NewOpenAIImages()
+	body := append([]byte(`{"created":1,"model":"provider","data":[{"b64_json":"`), bytes.Repeat([]byte("A"), 4096)...)
+	body = append(body, []byte(`","model":"provider"}],"future":{"model":"provider"}}`)...)
+	rewritten, err := selected.RewriteResponseModel(body, "public")
+	if err != nil {
+		t.Fatalf("RewriteResponseModel() error = %v", err)
+	}
+	var object struct {
+		Model  json.RawMessage `json:"model"`
+		Data   json.RawMessage `json:"data"`
+		Future json.RawMessage `json:"future"`
+	}
+	if err := json.Unmarshal(rewritten, &object); err != nil {
+		t.Fatalf("decode rewritten body: %v", err)
+	}
+	if string(object.Model) != `"public"` {
+		t.Fatalf("rewritten model = %s, want public", object.Model)
+	}
+	if !bytes.Contains(object.Data, []byte(`"model":"provider"`)) ||
+		!bytes.Contains(object.Data, bytes.Repeat([]byte("A"), 4096)) ||
+		string(object.Future) != `{"model":"provider"}` {
+		t.Fatalf("sibling fields changed: data=%d bytes, future=%s", len(object.Data), object.Future)
+	}
+
+	absent := []byte(`{"created":1,"data":[{"b64_json":"AA=="}]}`)
+	unchanged, err := selected.RewriteResponseModel(absent, "public")
+	if err != nil || !bytes.Equal(unchanged, absent) {
+		t.Fatalf("absent rewrite = %s, %v; want unchanged body", unchanged, err)
+	}
+
+	duplicate := []byte(`{"model":"first","data":[],"model":"second"}`)
+	deduplicated, err := selected.RewriteResponseModel(duplicate, "public")
+	if err != nil {
+		t.Fatalf("duplicate-model rewrite error = %v", err)
+	}
+	var decoded map[string]json.RawMessage
+	if err := json.Unmarshal(deduplicated, &decoded); err != nil || string(decoded["model"]) != `"public"` ||
+		bytes.Count(deduplicated, []byte(`"model"`)) != 1 {
+		t.Fatalf("duplicate-model rewrite = %s, %v", deduplicated, err)
+	}
+
+	if _, err := selected.RewriteResponseModel([]byte(`{"model":`), "public"); err == nil {
+		t.Fatal("invalid JSON rewrite error = nil")
+	}
+}

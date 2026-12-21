@@ -151,3 +151,28 @@ func TestImagesSuccessRepresentationRejectsBodyAboveImagesLimit(t *testing.T) {
 		t.Fatal("prepareSuccessRepresentation() error = nil, want Images size rejection")
 	}
 }
+
+func TestImagesCredentialScanSkipsOnlyB64JSONStrings(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name    string
+		body    string
+		secrets []string
+		want    bool
+	}{
+		{"secret in b64 payload ignored", `{"data":[{"b64_json":"sk-secret"}]}`, []string{"sk-secret"}, false},
+		{"secret in text field detected", `{"data":[{"b64_json":"AAAA","revised_prompt":"sk-secret"}]}`, []string{"sk-secret"}, true},
+		{"escaped secret detected", `{"data":[{"revised_prompt":"sk\u002dsecret"}]}`, []string{"sk-secret"}, true},
+		{"non-string b64_json is walked", `{"data":[{"b64_json":{"note":"sk-secret"}}]}`, []string{"sk-secret"}, true},
+		{"object keys are not scanned", `{"data":[{"sk-secret":"value"}]}`, []string{"sk-secret"}, false},
+		{"invalid json falls back to raw scan", `{"data":[{"b64_json":"sk-secret"`, []string{"sk-secret"}, true},
+		{"invalid json without secret allowed", `{"data":[`, []string{"sk-secret"}, false},
+		{"trailing data falls back to raw scan", `{"data":[]} {"note":"sk-secret"}`, []string{"sk-secret"}, true},
+		{"nested arrays and scalars", `{"data":[[1,true,null,"ok"]],"usage":{"total":2}}`, []string{"sk-secret"}, false},
+	} {
+		if got := imagesCredentialLiteralsRemain([]byte(test.body), test.secrets); got != test.want {
+			t.Errorf("%s: imagesCredentialLiteralsRemain() = %v, want %v", test.name, got, test.want)
+		}
+	}
+}

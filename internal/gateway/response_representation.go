@@ -16,6 +16,7 @@ import (
 	"gpt-load/internal/execution"
 	"gpt-load/internal/execution/responsemodel"
 	"gpt-load/internal/platform/contentcoding"
+	"gpt-load/internal/platform/jsonscan"
 	"gpt-load/internal/platform/redact"
 	"gpt-load/internal/protocol"
 )
@@ -130,8 +131,8 @@ func (forwarder *responseProcessor) prepareSuccessRepresentation(
 	downstreamPlain := safePlain
 	if !nativeSearch && needsModelRewrite(input) {
 		rewriteModel := true
-		if embeddingsProtocol(input.ClientProtocol) {
-			if required, valid := embeddingsResponseModelRewriteRequired(
+		if embeddingsProtocol(input.ClientProtocol) || input.ClientProtocol == protocol.OpenAIImages {
+			if required, valid := responseModelRewriteRequired(
 				safePlain,
 				input.ExternalModel,
 			); valid {
@@ -226,7 +227,8 @@ func (forwarder *responseProcessor) prepareSuccessRepresentation(
 	}
 
 	downstream := downstreamPlain
-	if !embeddingsProtocol(input.ClientProtocol) {
+	// Opaque 表示（embeddings / images）在写出前同步消费上游正文，不需要再留一份副本。
+	if !embeddingsProtocol(input.ClientProtocol) && input.ClientProtocol != protocol.OpenAIImages {
 		downstream = bytes.Clone(downstreamPlain)
 	}
 	return preparedSuccessRepresentation{
@@ -238,7 +240,7 @@ func (forwarder *responseProcessor) prepareSuccessRepresentation(
 	}, nil
 }
 
-func embeddingsResponseModelRewriteRequired(body []byte, model string) (bool, bool) {
+func responseModelRewriteRequired(body []byte, model string) (bool, bool) {
 	var envelope struct {
 		Model json.RawMessage `json:"model"`
 	}
@@ -859,18 +861,111 @@ func imagesCredentialLiteralsRemain(body []byte, secrets []string) bool {
 	if !exists {
 		return false
 	}
+	if !json.Valid(body) {
+		return credentialLiteralRemains(string(body), replacers.residual)
+	}
+	_, remains := scanImagesCredentialValue(body, 0, replacers.residual)
+	return remains
+}
 
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return credentialLiteralRemains(string(body), replacers.residual)
+// scanImagesCredentialValue 在已校验的 JSON 上遍历而不构建值树：b64_json 的
+// 字符串值按原始字节跨度跳过，其余字符串值解码后检查是否残留凭据字面量。
+func scanImagesCredentialValue(
+	data []byte,
+	start int,
+	residual *strings.Replacer,
+) (int, bool) {
+	index := jsonscan.SkipSpace(data, start)
+	if index >= len(data) {
+		return index, false
 	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		return credentialLiteralRemains(string(body), replacers.residual)
+	switch data[index] {
+	case '"':
+		end, ok := jsonscan.StringEnd(data, index)
+		if !ok {
+			return end, false
+		}
+		var value string
+		if json.Unmarshal(data[index:end], &value) == nil &&
+			credentialLiteralRemains(value, residual) {
+			return end, true
+		}
+		return end, false
+	case '{':
+		index = jsonscan.SkipSpace(data, index+1)
+		if index < len(data) && data[index] == '}' {
+			return index + 1, false
+		}
+		for index < len(data) {
+			if data[index] != '"' {
+				return index, false
+			}
+			keyEnd, ok := jsonscan.StringEnd(data, index)
+			if !ok {
+				return keyEnd, false
+			}
+			var key string
+			_ = json.Unmarshal(data[index:keyEnd], &key)
+			index = jsonscan.SkipSpace(data, keyEnd)
+			if index >= len(data) || data[index] != ':' {
+				return index, false
+			}
+			index = jsonscan.SkipSpace(data, index+1)
+			if key == "b64_json" && index < len(data) && data[index] == '"' {
+				index, ok = jsonscan.StringEnd(data, index)
+				if !ok {
+					return index, false
+				}
+			} else {
+				var remains bool
+				index, remains = scanImagesCredentialValue(data, index, residual)
+				if remains {
+					return index, true
+				}
+			}
+			index = jsonscan.SkipSpace(data, index)
+			if index >= len(data) {
+				return index, false
+			}
+			switch data[index] {
+			case ',':
+				index = jsonscan.SkipSpace(data, index+1)
+			case '}':
+				return index + 1, false
+			default:
+				return index, false
+			}
+		}
+		return index, false
+	case '[':
+		index = jsonscan.SkipSpace(data, index+1)
+		if index < len(data) && data[index] == ']' {
+			return index + 1, false
+		}
+		for index < len(data) {
+			var remains bool
+			index, remains = scanImagesCredentialValue(data, index, residual)
+			if remains {
+				return index, true
+			}
+			index = jsonscan.SkipSpace(data, index)
+			if index >= len(data) {
+				return index, false
+			}
+			switch data[index] {
+			case ',':
+				index = jsonscan.SkipSpace(data, index+1)
+			case ']':
+				return index + 1, false
+			default:
+				return index, false
+			}
+		}
+		return index, false
+	default:
+		end, _ := jsonscan.ValueEnd(data, index)
+		return end, false
 	}
-	return imagesJSONCredentialLiteralsRemain(value, replacers.residual)
 }
 
 func embeddingsCredentialLiteralsRemain(body []byte, secrets []string) bool {
@@ -1030,31 +1125,6 @@ func scanEmbeddingsCredentialValue(
 		return false, fmt.Errorf("unexpected JSON token")
 	}
 	return false, nil
-}
-
-func imagesJSONCredentialLiteralsRemain(value any, residual *strings.Replacer) bool {
-	switch typed := value.(type) {
-	case string:
-		return credentialLiteralRemains(typed, residual)
-	case []any:
-		for _, item := range typed {
-			if imagesJSONCredentialLiteralsRemain(item, residual) {
-				return true
-			}
-		}
-	case map[string]any:
-		for key, item := range typed {
-			if key == "b64_json" {
-				if _, isString := item.(string); isString {
-					continue
-				}
-			}
-			if imagesJSONCredentialLiteralsRemain(item, residual) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func jsonCredentialLiteralsRemain(value any, residual *strings.Replacer) bool {
