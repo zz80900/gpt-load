@@ -1,0 +1,31 @@
+{
+  "id": "upstream-issues-and-sync",
+  "name": "upstream-issues-and-sync",
+  "title": "修复上游 issues 并同步上游代码",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "ndllz",
+  "assignee": "ndllz",
+  "createdAt": "2026-12-21",
+  "completedAt": "2026-12-21",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-21-sync-upstream-conflicts",
+    "12-21-image-response-cpu",
+    "12-21-vertex-helium-reasoning-effort",
+    "12-21-affinity-prefix-bytes-config"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
