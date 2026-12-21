@@ -19,7 +19,7 @@ import type { GroupRow } from '@modern/api/groups'
 import type { ModelCandidate } from '@modern/api/model-discovery'
 import { AppButton, AppCollectionState, AppSwitch } from '@modern/components/ui'
 import { useApiClient } from '@shared/http/client-context'
-import { modelErrors, type GroupDraftModel } from './group-create-rules'
+import { groupModels, modelErrors, type GroupDraftModel } from './group-create-rules'
 import GroupModelPicker from './GroupModelPicker.vue'
 import GroupWorkspacePanel from './GroupWorkspacePanel.vue'
 import GroupModelSyncDialog from './GroupModelSyncDialog.vue'
@@ -63,12 +63,7 @@ watch(
   query.data,
   (models) => {
     if (!models || dirty.value || saving.value) return
-    draft.value = models.map((model, key) => ({
-      key,
-      id: model.id,
-      aliases: model.aliases,
-      origin: 'configured',
-    }))
+    draft.value = groupModels(models)
     baseline.value = signature()
     initialized.value = true
   },
@@ -151,7 +146,6 @@ async function save(): Promise<void> {
     if (controller.signal.aborted) return
     baseline.value = signature()
     cache.setQueryData(groupModelsKey(props.group.id), result)
-    void cache.invalidateQueries({ queryKey: ['modern', 'group-model-names', props.group.id] })
     emit('saved')
     emit('close')
   } catch {

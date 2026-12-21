@@ -13,7 +13,7 @@ import {
   visibleAliases,
   withClaudePrefixedAliases,
 } from '@shared/models/model-aliases'
-import type { GroupDraftModel } from './group-create-rules'
+import { modelRoutes, type GroupDraftModel } from './group-create-rules'
 
 const props = defineProps<{ groupId: number; models: readonly GroupDraftModel[] }>()
 const emit = defineEmits<{ close: []; confirm: [models: GroupDraftModel[]] }>()
@@ -47,25 +47,27 @@ const modes = computed(() =>
 const live = computed(() =>
   (candidates.value ?? []).filter((model) => model.sources.includes('live')),
 )
-const additions = computed(() =>
-  mode.value === 'cleanup'
-    ? []
-    : live.value.filter((model) => !current.some((item) => item.id.trim() === model.id)),
-)
 const removals = computed(() =>
   mode.value === 'add'
     ? []
     : current.filter((model) => !live.value.some((item) => item.id === model.id.trim())),
 )
+const retained = computed(() => {
+  const removed = new Set(removals.value.map((model) => model.key))
+  return current.filter((model) => !removed.has(model.key))
+})
+const additions = computed(() => {
+  if (mode.value === 'cleanup') return []
+  const routes = modelRoutes(retained.value)
+  return live.value.filter((model) => !routes.has(model.id))
+})
 // 合并结果保留每行的既有别名（含隐藏的 claude-*[1m]，开关状态随之保留）；新增行补
 // claude-<id> 与 claude-<id>[1m] 前缀别名，被组内认领的名称按序放弃（基名被占用则两者都不补）。
 const next = computed<GroupDraftModel[]>(() => {
-  const removed = new Set(removals.value.map((model) => model.key))
   let key = Math.max(-1, ...current.map((model) => model.key)) + 1
-  const kept = current.filter((model) => !removed.has(model.key))
   return [
-    ...kept,
-    ...withClaudePrefixedAliases(kept, additions.value).map((model) => ({
+    ...retained.value,
+    ...withClaudePrefixedAliases(retained.value, additions.value).map((model) => ({
       id: model.id,
       aliases: model.aliases,
       key: key++,

@@ -8,9 +8,23 @@ import {
   withClaudeAdapter,
 } from '@shared/models/model-aliases'
 
-export interface GroupDraftModel extends ModelDraft {
+export interface GroupDraftModel {
+  id: string
+  aliases: string[]
   key: number
   origin: 'manual' | 'discovery' | 'configured'
+}
+
+export interface ModelClientDisplay {
+  kind: 'alias' | 'original'
+  name: string
+  aliasIndex?: number
+}
+
+const modelNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+export function compareModelNames(left: string, right: string): number {
+  return modelNameCollator.compare(left, right) || (left < right ? -1 : left > right ? 1 : 0)
 }
 export function groupConnectionParams(
   params: Readonly<Record<string, string>>,
@@ -25,6 +39,78 @@ export function groupConnectionParams(
       .map(([key, value]) => [key, value.trim()])
       .filter(([key, value]) => key !== 'base_url' || value || !optionalBaseURL),
   )
+}
+
+export function newModel(
+  id: string,
+  key: number,
+  origin: GroupDraftModel['origin'],
+): GroupDraftModel {
+  return { id, key, origin, aliases: [] }
+}
+
+// 服务端已按上游 ID 聚合返回 aliases；这里只是补上编辑态的 key/origin，不重新分组。
+export function groupModels(models: readonly ModelDraft[]): GroupDraftModel[] {
+  return models.map((model, key) => ({
+    id: model.id,
+    aliases: [...model.aliases],
+    key,
+    origin: 'configured',
+  }))
+}
+
+export function modelAliases(model: GroupDraftModel): string[] {
+  return model.aliases
+}
+
+// 后端 ExternalModelNames 的顺序：上游 ID 在前，别名按配置顺序在后。
+export function clientModelIDs(model: GroupDraftModel): string[] {
+  const id = model.id.trim()
+  const names = [...model.aliases]
+  if (id) names.unshift(id)
+  return names
+}
+
+export function displayModelClients(model: GroupDraftModel): ModelClientDisplay[] {
+  const entries: ModelClientDisplay[] = model.aliases
+    .map((name, aliasIndex) => ({ kind: 'alias' as const, name, aliasIndex }))
+    .filter((entry) => !isClaudeAdapterAlias(entry.name))
+  const id = model.id.trim()
+  if (id) entries.push({ kind: 'original', name: id })
+  return entries.sort(
+    (a, b) =>
+      compareModelNames(a.name, b.name) ||
+      (a.kind === b.kind ? (a.aliasIndex ?? 0) - (b.aliasIndex ?? 0) : a.kind === 'alias' ? -1 : 1),
+  )
+}
+
+export function removeModelAlias(model: GroupDraftModel, aliasIndex: number): string[] {
+  return model.aliases.filter((_, index) => index !== aliasIndex)
+}
+
+export function sortModelsForDisplay(
+  models: readonly GroupDraftModel[],
+  anchors?: ReadonlyMap<number, string>,
+): GroupDraftModel[] {
+  return [...models].sort((a, b) => {
+    const left = (anchors?.get(a.key) ?? a.id).trim()
+    const right = (anchors?.get(b.key) ?? b.id).trim()
+    if (!left || !right) return !left && !right ? a.key - b.key : left ? -1 : 1
+    return compareModelNames(left, right) || a.key - b.key
+  })
+}
+
+export function modelRoutes(models: readonly GroupDraftModel[]): Map<string, string[]> {
+  const routes = new Map<string, string[]>()
+  for (const model of models) {
+    const id = model.id.trim()
+    for (const name of clientModelIDs(model)) {
+      const targets = routes.get(name) ?? []
+      if (id && !targets.includes(id)) targets.push(id)
+      routes.set(name, targets)
+    }
+  }
+  return routes
 }
 
 /** 错误归属的列：ID 输入、别名 tag 输入或 Claude 适配开关。 */

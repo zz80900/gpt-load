@@ -20,9 +20,12 @@ import ModelSelectionDialog from '../models/ModelSelectionDialog.vue'
 import ModelSourceBadges from '../models/ModelSourceBadges.vue'
 import ModelPriceBadge from '../models/ModelPriceBadge.vue'
 import {
+  newModel,
   modelErrors,
+  modelRoutes,
   setAliases,
   setClaudeAdapter,
+  sortModelsForDisplay,
   type GroupDraftModel,
   type ModelColumn,
   type ModelDraftError,
@@ -96,13 +99,30 @@ const filtering = ref(false)
 const feedback = useLoadingFeedback(filtering)
 let trigger: HTMLElement | undefined
 let nextKey = 1
+// 固定每行进入表单时的排序锚点，避免编辑模型 ID 或新建空行时位置跳动失焦。
+const sortAnchors = new Map<number, string>()
+function syncSortAnchors(items: readonly GroupDraftModel[]): void {
+  const active = new Set(items.map((item) => item.key))
+  for (const key of sortAnchors.keys()) {
+    if (!active.has(key)) sortAnchors.delete(key)
+  }
+  for (const item of items) {
+    if (!sortAnchors.has(item.key)) sortAnchors.set(item.key, item.id.trim())
+  }
+}
+watch(models, syncSortAnchors, { immediate: true, flush: 'sync' })
+const routes = computed(() => modelRoutes(models.value))
 const errors = computed(() => modelErrors(models.value))
 const candidatesByID = computed(
   () => new Map(props.candidates.map((candidate) => [candidate.id, candidate])),
 )
+const orderedModels = computed(() => {
+  void props.connectionRevision
+  return sortModelsForDisplay(models.value, sortAnchors)
+})
 const filtered = computed(() => {
   const terms = search.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean)
-  return models.value.filter((model) =>
+  return orderedModels.value.filter((model) =>
     terms.every((term) =>
       [model.id, visibleAliases(model.aliases).join(' ')]
         .join(' ')
@@ -155,6 +175,8 @@ watch(
   () => {
     loaded.value = false
     choosing.value = false
+    sortAnchors.clear()
+    syncSortAnchors(models.value)
   },
 )
 watch(
@@ -172,17 +194,14 @@ function fieldRef(key: number, column: ModelColumn, element: unknown): void {
   if (Object.keys(entry).length) fields.set(key, entry)
   else fields.delete(key)
 }
-function nextModel(id: string, origin: GroupDraftModel['origin']): GroupDraftModel {
-  return { key: nextKey++, id, aliases: [], origin }
-}
 function reserveKeys(): void {
   for (const model of models.value) nextKey = Math.max(nextKey, model.key + 1)
 }
 async function focusModel(model: GroupDraftModel, column: ModelColumn = 'id'): Promise<void> {
   search.value = ''
   await nextTick()
-  page.value =
-    Math.floor(models.value.findIndex((item) => item.key === model.key) / pageSize.value) + 1
+  const index = orderedModels.value.findIndex((item) => item.key === model.key)
+  if (index >= 0) page.value = Math.floor(index / pageSize.value) + 1
   await nextTick()
   const field = fields.get(model.key)?.[column]
   if (typeof field?.focus === 'function') field.focus()
@@ -192,7 +211,7 @@ async function focusModel(model: GroupDraftModel, column: ModelColumn = 'id'): P
 async function addManual(): Promise<void> {
   if (props.disabled) return
   reserveKeys()
-  const model = nextModel('', 'manual')
+  const model = newModel('', nextKey++, 'manual')
   models.value = [...models.value, model]
   await focusModel(model)
 }
@@ -210,25 +229,22 @@ async function closeSelection(): Promise<void> {
 function addCandidates(candidates: ModelCandidate[]): void {
   if (props.disabled) return
   reserveKeys()
-  const existing = new Set(models.value.map((model) => model.id.trim()))
   models.value = [
     ...models.value,
     ...candidates
-      .filter((candidate) => !existing.has(candidate.id))
-      .map((candidate) => nextModel(candidate.id, 'discovery')),
+      .filter((candidate) => !routes.value.has(candidate.id))
+      .map((candidate) => newModel(candidate.id, nextKey++, 'discovery')),
   ]
   void closeSelection()
 }
-function updateRow(key: number, patch: Partial<Pick<GroupDraftModel, 'id' | 'aliases'>>): void {
+function updateRow(key: number, patch: Partial<Pick<GroupDraftModel, 'id'>>): void {
   models.value = models.value.map((model) =>
-    model.key === key
-      ? { ...model, ...patch, ...('id' in patch ? { origin: 'manual' as const } : {}) }
-      : model,
+    model.key === key ? { ...model, ...patch, origin: 'manual' as const } : model,
   )
 }
 defineExpose({
   focusFirstInvalid: async () => {
-    const model = models.value.find((item) => errors.value.has(item.key))
+    const model = orderedModels.value.find((item) => errors.value.has(item.key))
     if (model) await focusModel(model, errors.value.get(model.key)?.column ?? 'id')
   },
 })
@@ -404,7 +420,7 @@ useLoadingActivity(() => filtering.value || props.loading)
   <ModelSelectionDialog
     v-if="choosing"
     :candidates="candidates"
-    :current-ids="models.map((model) => model.id)"
+    :current="routes"
     :loading="loading"
     :error="discoveryError"
     @close="closeSelection"
@@ -523,9 +539,6 @@ useLoadingActivity(() => filtering.value || props.loading)
   color: var(--modern-muted);
   font-size: var(--modern-font-size-secondary);
 }
-.modern-create-model-field {
-  display: contents;
-}
 .modern-create-models--list .modern-create-model-labels {
   border-bottom: var(--modern-line-width) solid var(--modern-border);
 }
@@ -546,6 +559,7 @@ useLoadingActivity(() => filtering.value || props.loading)
     grid-template-columns:
       minmax(0, 1.1fr) minmax(0, 1.4fr) max-content
       var(--modern-touch-target);
+    column-gap: var(--modern-space-1);
   }
 }
 </style>
