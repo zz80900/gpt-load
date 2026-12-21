@@ -563,7 +563,7 @@ func TestWebsocketStreamFieldValidation(t *testing.T) {
 		{"case collision", `,"stream":true,"Stream":false`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"public","input":[]` + test.field + `}`), 0)
+			request, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"public","input":[]`+test.field+`}`), 0)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid=%t err=%v", test.valid, err)
 			}

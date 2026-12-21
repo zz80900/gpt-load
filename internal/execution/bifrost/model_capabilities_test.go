@@ -58,8 +58,8 @@ func TestVertexConvertedChatKeepsGeminiHeliumReasoningEffort(t *testing.T) {
 		ClientProtocol: protocol.OpenAICompletions, Operation: execution.OperationChatCompletion,
 		ClientModel: "public", UpstreamModel: "gemini-helium",
 		Method: http.MethodPost, Path: "/v1/chat/completions",
-		Header: http.Header{"Content-Type": {"application/json"}},
-		Body:   []byte(`{"model":"public","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"minimal","max_tokens":16}`),
+		Header:       http.Header{"Content-Type": {"application/json"}},
+		Body:         []byte(`{"model":"public","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"minimal","max_tokens":16}`),
 		TargetConfig: json.RawMessage(`{"location":"global"}`),
 		Credential: execution.NewCredentialSnapshot(9, 1, 1, []byte(
 			`{"service_account_json":"{\"type\":\"service_account\",\"project_id\":\"test-project\",\"client_email\":\"test@example.com\",\"private_key\":\"synthetic\"}"}`)),
