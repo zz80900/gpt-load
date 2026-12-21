@@ -69,6 +69,23 @@ func TestStreamingSDKContextUsesLaterIdleGuard(t *testing.T) {
 	}
 }
 
+func TestSDKContextEnablesExtraParamPassthroughForConvertedVertex(t *testing.T) {
+	t.Parallel()
+	runtime := &Runtime{}
+	converted := runtime.newSDKContext(context.Background(), execution.AttemptSpec{
+		RouteMode: execution.RouteConverted, ChannelID: string(channel.GoogleVertex),
+	}, schemas.Key{})
+	if got := converted.Value(schemas.BifrostContextKeyPassthroughExtraParams); got != true {
+		t.Fatalf("converted Vertex passthrough = %v, want true", got)
+	}
+	native := runtime.newSDKContext(context.Background(), execution.AttemptSpec{
+		RouteMode: execution.RouteNative, ChannelID: string(channel.GoogleVertex),
+	}, schemas.Key{})
+	if got := native.Value(schemas.BifrostContextKeyPassthroughExtraParams); got == true {
+		t.Fatalf("native Vertex passthrough = %v, want unset", got)
+	}
+}
+
 func TestRuntimeUnaryUsesSelectedCredentialModelAndEndpoint(t *testing.T) {
 	t.Parallel()
 

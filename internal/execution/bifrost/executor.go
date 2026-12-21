@@ -1563,7 +1563,11 @@ func (r *Runtime) newSDKContext(parent context.Context, spec execution.AttemptSp
 		spec.ClientProtocol == protocol.Anthropic {
 		bifrostContext.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 	}
-	if spec.RouteMode == execution.RouteConverted && spec.ChannelID == string(channel.OpenRouter) {
+	if spec.RouteMode == execution.RouteConverted &&
+		(spec.ChannelID == string(channel.OpenRouter) ||
+			spec.ChannelID == string(channel.GoogleVertex)) {
+		// Vertex 的 Gemini 转换默认不合并扩展参数；开启透传后分组 parameter_overrides
+		// 里的 generationConfig（如 thinkingConfig）可到达上游，作为能力目录未收录机型的兜底。
 		bifrostContext.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 	}
 	if spec.Operation == execution.OperationProbe &&
