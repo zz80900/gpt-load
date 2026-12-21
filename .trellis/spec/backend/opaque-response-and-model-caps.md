@@ -26,12 +26,14 @@ tens of MB of `b64_json` / embedding vectors, so:
   `RewriteResponseModel`.
 - **Splice, don't decode, for OpenAI Images model rewrite.**
   `rewriteOptionalJSONFieldSplice` (used by `OpenAIImages.RewriteResponseModel`)
-  locates a unique top-level `model` member and concatenates
-  `prefix + json.Marshal(model) + suffix`. Absent field → returns the input
-  bytes (shared, callers must not mutate); duplicate field / non-object / invalid
-  JSON → falls back to `rewriteOptionalJSONField` so error semantics stay exact.
-  The generic `rewriteOptionalJSONField` is unchanged and still clones when the
-  field is absent (`TestModelRewritersRequireRequestModelAndCloneAbsentResponse`).
+  scans unique top-level members, replaces the `model` value with
+  `json.Marshal(model)` and re-emits the top-level members **sorted by key** —
+  the old map+Marshal encoding sorted top-level keys, and streaming split-event
+  tests pin that exact output (`TestCodexImagesGatewayPreservesSplitCompletedEvent`).
+  Values are copied as raw spans (no sub-decode). Absent field, duplicate field,
+  non-object root or invalid JSON → falls back to `rewriteOptionalJSONField`
+  (clone/error semantics unchanged;
+  `TestModelRewritersRequireRequestModelAndCloneAbsentResponse`).
 
 Guards: `internal/platform/jsonscan/jsonscan_test.go`,
 `internal/gateway/images_response_representation_test.go`
