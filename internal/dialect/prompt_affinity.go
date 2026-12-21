@@ -9,7 +9,7 @@ import (
 	"gpt-load/internal/protocol"
 )
 
-const maxPromptAffinityRoleBytes = 4 << 10
+const defaultPromptAffinityRoleBytes = 4 << 10
 
 type promptAffinityRoot struct {
 	Messages               []promptAffinityMessage `json:"messages"`
@@ -40,7 +40,11 @@ type canonicalPromptAffinityPrefix struct {
 	User       []string `json:"user"`
 }
 
-func inspectPromptAffinityPrefix(clientProtocol protocol.Protocol, body []byte) []byte {
+func inspectPromptAffinityPrefix(
+	clientProtocol protocol.Protocol,
+	body []byte,
+	roleBytes int,
+) []byte {
 	if len(bytes.TrimSpace(body)) == 0 {
 		return nil
 	}
@@ -83,8 +87,11 @@ func inspectPromptAffinityPrefix(clientProtocol protocol.Protocol, body []byte) 
 		return nil
 	}
 
-	system = boundedPromptText(system, maxPromptAffinityRoleBytes)
-	user = boundedPromptText(user, maxPromptAffinityRoleBytes)
+	if roleBytes <= 0 {
+		roleBytes = defaultPromptAffinityRoleBytes
+	}
+	system = boundedPromptText(system, roleBytes)
+	user = boundedPromptText(user, roleBytes)
 	if len(user) == 0 {
 		return nil
 	}

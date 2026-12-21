@@ -629,11 +629,12 @@ func (handler *Handler) Handle(ginContext *gin.Context) {
 	requestHeaders := ginContext.Request.Header.Clone()
 	platformheader.StripRepresentationMetadata(requestHeaders)
 	parsed := &dialect.ParsedRequest{
-		Method:   ginContext.Request.Method,
-		Path:     ginContext.Request.URL.Path,
-		RawQuery: ginContext.Request.URL.RawQuery,
-		Header:   requestHeaders,
-		Body:     body,
+		Method:              ginContext.Request.Method,
+		Path:                ginContext.Request.URL.Path,
+		RawQuery:            ginContext.Request.URL.RawQuery,
+		Header:              requestHeaders,
+		Body:                body,
+		AffinityPrefixBytes: snapshot.Settings.AffinityPromptPrefixBytes,
 	}
 	metadata, err := selectedDialect.InspectRequest(parsed)
 	if err != nil {
@@ -1034,6 +1035,7 @@ func (handler *Handler) executeAttempts(
 		request := &dialect.ParsedRequest{
 			Method: parsed.Method, Path: parsed.Path, RawQuery: parsed.RawQuery,
 			Header: parsed.Header.Clone(), Body: body,
+			AffinityPrefixBytes: parsed.AffinityPrefixBytes,
 		}
 		// Routing metadata is frozen from the original client request. Refresh only
 		// attempt-local observations, and never block dispatch when observation fails.

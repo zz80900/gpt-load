@@ -432,7 +432,7 @@ func TestWebsocketTerminalEvidence(t *testing.T) {
 
 func TestWebsocketPreparationPreservesExplicitControls(t *testing.T) {
 	body := []byte(`{"type":"response.create","model":"public","input":"warm","stream":true,"generate":false,"store":true,"previous_response_id":"resp_parent"}`)
-	original, err := inspectWebsocketRequest(body)
+	original, err := inspectWebsocketRequest(body, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +456,7 @@ func TestWebsocketPreparationPreservesExplicitControls(t *testing.T) {
 				}
 				selection.Group.ParameterOverrides = rules
 			}
-			payload, _, err := prepareWebsocketPayload(body, original, selection)
+			payload, _, err := prepareWebsocketPayload(body, original, selection, 0)
 			if (err != nil) != test.reject {
 				t.Fatalf("reject=%t err=%v payload=%s", test.reject, err, payload)
 			}
@@ -473,7 +473,7 @@ func TestWebsocketPreparationPreservesExplicitControls(t *testing.T) {
 
 func TestWebsocketArrayOverrideUsesPayloadLimit(t *testing.T) {
 	body := []byte(`{"type":"response.create","model":"public","input":[` + strings.Repeat(`{},`, 63) + `{}],"store":false}`)
-	original, err := inspectWebsocketRequest(body)
+	original, err := inspectWebsocketRequest(body, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +487,7 @@ func TestWebsocketArrayOverrideUsesPayloadLimit(t *testing.T) {
 				t.Fatal(err)
 			}
 			selection := scheduler.Selection{UpstreamModelID: &model, Group: state.GroupView{ParameterOverrides: rules}}
-			payload, _, err := prepareWebsocketPayload(body, original, selection)
+			payload, _, err := prepareWebsocketPayload(body, original, selection, 0)
 			if size == 192<<10 {
 				// 必须由覆盖引擎在分配输出前拒绝，而不是生成大请求后再报协议错误。
 				if !errors.Is(err, parameteroverride.ErrBodyTooLarge) || payload != nil {
@@ -502,7 +502,7 @@ func TestWebsocketArrayOverrideUsesPayloadLimit(t *testing.T) {
 
 func TestWebsocketControlMutationRejectsAutomaticOverrides(t *testing.T) {
 	body := []byte(`{"type":"response.create","model":"auto","stream_id":"lane","input":"warm","generate":false}`)
-	original, err := inspectWebsocketRequest(body)
+	original, err := inspectWebsocketRequest(body, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ func TestWebsocketControlMutationRejectsAutomaticOverrides(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			effective, err := inspectWebsocketRequest(effectiveBody)
+			effective, err := inspectWebsocketRequest(effectiveBody, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -535,11 +535,11 @@ func TestWebsocketControlMutationRejectsAutomaticOverrides(t *testing.T) {
 			}
 		})
 	}
-	withoutGenerate, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"auto","input":"task"}`))
+	withoutGenerate, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"auto","input":"task"}`), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	withGenerate, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"auto","input":"task","generate":false}`))
+	withGenerate, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"auto","input":"task","generate":false}`), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +563,7 @@ func TestWebsocketStreamFieldValidation(t *testing.T) {
 		{"case collision", `,"stream":true,"Stream":false`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"public","input":[]` + test.field + `}`))
+			request, err := inspectWebsocketRequest([]byte(`{"type":"response.create","model":"public","input":[]` + test.field + `}`), 0)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid=%t err=%v", test.valid, err)
 			}
@@ -1273,5 +1273,25 @@ func TestWebsocketReportedModelConsistency(t *testing.T) {
 			}
 
 		})
+	}
+}
+
+func TestInspectWebsocketRequestHonorsAffinityPrefixBytes(t *testing.T) {
+	t.Parallel()
+
+	body := []byte(`{"type":"response.create","model":"public","input":"` + strings.Repeat("a", 64) + `"}`)
+	byDefault, err := inspectWebsocketRequest(body, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configured, err := inspectWebsocketRequest(body, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byDefault.metadata.AffinityPrefix) == 0 || len(configured.metadata.AffinityPrefix) == 0 {
+		t.Fatalf("affinity prefixes = %q / %q, want non-empty", byDefault.metadata.AffinityPrefix, configured.metadata.AffinityPrefix)
+	}
+	if string(byDefault.metadata.AffinityPrefix) == string(configured.metadata.AffinityPrefix) {
+		t.Fatal("configured affinity prefix bytes did not change the websocket affinity prefix")
 	}
 }

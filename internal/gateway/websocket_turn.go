@@ -51,7 +51,7 @@ type websocketRequest struct {
 	lane     string
 }
 
-func inspectWebsocketRequest(body []byte) (websocketRequest, error) {
+func inspectWebsocketRequest(body []byte, affinityPrefixBytes int) (websocketRequest, error) {
 	value := websocketRequest{}
 	if json.Unmarshal(body, &value.fields) != nil || value.fields == nil {
 		return value, ErrUpstreamProtocol
@@ -92,7 +92,7 @@ func inspectWebsocketRequest(body []byte) (websocketRequest, error) {
 		}
 		value.required.Continuation = true
 	}
-	metadata, err := dialect.NewOpenAIResponses().InspectRequest(&dialect.ParsedRequest{Method: http.MethodPost, Path: "/v1/responses", Body: body})
+	metadata, err := dialect.NewOpenAIResponses().InspectRequest(&dialect.ParsedRequest{Method: http.MethodPost, Path: "/v1/responses", Body: body, AffinityPrefixBytes: affinityPrefixBytes})
 	if err != nil || metadata.Model == nil || *metadata.Model == "" || len(*metadata.Model) > maxDataPlaneModelBytes {
 		return value, ErrUpstreamProtocol
 	}
@@ -190,7 +190,7 @@ func (s *websocketConnection) executeTurn(turn websocketTurn) {
 		reject(reasonAccessKeyRateLimited)
 		return
 	}
-	original, err := inspectWebsocketRequest(turn.body)
+	original, err := inspectWebsocketRequest(turn.body, snapshot.Settings.AffinityPromptPrefixBytes)
 	if err != nil {
 		reject(reasonInvalidProtocolRequest)
 		return
@@ -280,7 +280,7 @@ func (s *websocketConnection) executeTurn(turn websocketTurn) {
 			return
 		}
 		turn.body = parsed.Body
-		effective, inspectErr := inspectWebsocketRequest(turn.body)
+		effective, inspectErr := inspectWebsocketRequest(turn.body, snapshot.Settings.AffinityPromptPrefixBytes)
 		if inspectErr != nil || validateWebsocketControlMutation(original, effective) != nil {
 			reject(reasonParameterOverrideUnavailable)
 			return
@@ -422,7 +422,7 @@ func (s *websocketConnection) executeTurn(turn websocketTurn) {
 			}
 			ref = query.AllowedCredentialRefs[selection.CredentialID]
 		}
-		payload, effective, err := prepareWebsocketPayload(turn.body, original, selection)
+		payload, effective, err := prepareWebsocketPayload(turn.body, original, selection, snapshot.Settings.AffinityPromptPrefixBytes)
 		if err != nil {
 			if binding != nil || requiredRef != nil {
 				reject(reasonParameterOverrideUnavailable)
@@ -783,12 +783,12 @@ func sameWebsocketIdentity(a, b state.CredentialRef) bool {
 	return a.ID == b.ID && a.GroupID == b.GroupID && a.IdentityGeneration == b.IdentityGeneration
 }
 
-func prepareWebsocketPayload(body []byte, original websocketRequest, selection scheduler.Selection) ([]byte, websocketRequest, error) {
+func prepareWebsocketPayload(body []byte, original websocketRequest, selection scheduler.Selection, affinityPrefixBytes int) ([]byte, websocketRequest, error) {
 	effectiveBody, _, err := selection.Group.ParameterOverrides.ApplyWithLimit(protocol.OpenAIResponses, execution.OperationResponsesCreate, *original.metadata.Model, body, maxWebsocketPayloadBytes)
 	if err != nil {
 		return nil, original, err
 	}
-	effective, err := inspectWebsocketRequest(effectiveBody)
+	effective, err := inspectWebsocketRequest(effectiveBody, affinityPrefixBytes)
 	if err != nil || validateWebsocketControlMutation(original, effective) != nil {
 		return nil, original, ErrUpstreamProtocol
 	}

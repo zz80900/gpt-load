@@ -135,7 +135,11 @@ export default {
       affinity_capacity: 'Cache capacity',
       affinity_capacityEffective: '{value} entries',
       affinity_capacityError: 'Enter a whole number between 1 and 1,000,000.',
+      affinity_prompt_prefix_bytes: 'Prompt prefix bytes',
+      affinity_prompt_prefix_bytesEffective: '{value} bytes',
+      affinity_prompt_prefix_bytesError: 'Enter a whole number between 1,024 and 1,048,576.',
       entries: 'entries',
+      bytes: 'bytes',
     },
     headers: {
       description: 'Headers set, overridden, or removed before the request reaches upstream.',

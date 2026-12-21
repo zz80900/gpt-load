@@ -127,7 +127,11 @@ export default {
       affinity_capacity: 'キャッシュ容量',
       affinity_capacityEffective: '{value} 件',
       affinity_capacityError: '1 から 1,000,000 までの整数を入力してください。',
+      affinity_prompt_prefix_bytes: 'プロンプトプレフィックスの長さ',
+      affinity_prompt_prefix_bytesEffective: '{value} バイト',
+      affinity_prompt_prefix_bytesError: '1,024 から 1,048,576 までの整数を入力してください。',
       entries: '件',
+      bytes: 'バイト',
     },
     headers: {
       description: 'アップストリームへ送る前に設定・上書き・削除するリクエストヘッダーです。',

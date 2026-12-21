@@ -112,14 +112,17 @@ func TestPromptAffinityPrefixChangesWithInitialInstructionOrUserText(t *testing.
 	base := inspectPromptAffinityPrefix(
 		NewOpenAI().Protocol(),
 		[]byte(`{"messages":[{"role":"system","content":"one"},{"role":"user","content":"hello"}]}`),
+		defaultPromptAffinityRoleBytes,
 	)
 	changedSystem := inspectPromptAffinityPrefix(
 		NewOpenAI().Protocol(),
 		[]byte(`{"messages":[{"role":"system","content":"two"},{"role":"user","content":"hello"}]}`),
+		defaultPromptAffinityRoleBytes,
 	)
 	changedUser := inspectPromptAffinityPrefix(
 		NewOpenAI().Protocol(),
 		[]byte(`{"messages":[{"role":"system","content":"one"},{"role":"user","content":"different"}]}`),
+		defaultPromptAffinityRoleBytes,
 	)
 	if len(base) == 0 || bytes.Equal(base, changedSystem) || bytes.Equal(base, changedUser) {
 		t.Fatalf("prefixes = %q / %q / %q, want non-empty distinct values", base, changedSystem, changedUser)
@@ -158,7 +161,7 @@ func TestPromptAffinityPrefixRequiresInitialUserText(t *testing.T) {
 func TestPromptAffinityPrefixBoundsEachRoleWithoutBreakingUTF8(t *testing.T) {
 	t.Parallel()
 
-	longText := strings.Repeat("界", maxPromptAffinityRoleBytes)
+	longText := strings.Repeat("界", defaultPromptAffinityRoleBytes)
 	body, err := json.Marshal(map[string]any{
 		"messages": []map[string]string{
 			{"role": "system", "content": longText},
@@ -168,7 +171,7 @@ func TestPromptAffinityPrefixBoundsEachRoleWithoutBreakingUTF8(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	prefix := inspectPromptAffinityPrefix(NewOpenAI().Protocol(), body)
+	prefix := inspectPromptAffinityPrefix(NewOpenAI().Protocol(), body, defaultPromptAffinityRoleBytes)
 	var decoded canonicalPromptAffinityPrefix
 	if err := json.Unmarshal(prefix, &decoded); err != nil {
 		t.Fatalf("decode affinity prefix: %v", err)
@@ -181,8 +184,33 @@ func TestPromptAffinityPrefixBoundsEachRoleWithoutBreakingUTF8(t *testing.T) {
 			}
 			total += len(part)
 		}
-		if total == 0 || total > maxPromptAffinityRoleBytes {
-			t.Fatalf("%s bytes = %d, want 1..%d", name, total, maxPromptAffinityRoleBytes)
+		if total == 0 || total > defaultPromptAffinityRoleBytes {
+			t.Fatalf("%s bytes = %d, want 1..%d", name, total, defaultPromptAffinityRoleBytes)
 		}
+	}
+}
+
+func TestPromptAffinityPrefixHonorsConfiguredRoleBytes(t *testing.T) {
+	t.Parallel()
+
+	body, err := json.Marshal(map[string]any{
+		"messages": []map[string]string{
+			{"role": "user", "content": strings.Repeat("a", 64)},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	short := inspectPromptAffinityPrefix(NewOpenAI().Protocol(), body, 8)
+	long := inspectPromptAffinityPrefix(NewOpenAI().Protocol(), body, 64)
+	if bytes.Equal(short, long) {
+		t.Fatal("configured prefix bytes did not change the affinity prefix")
+	}
+	var decoded canonicalPromptAffinityPrefix
+	if err := json.Unmarshal(short, &decoded); err != nil {
+		t.Fatalf("decode affinity prefix: %v", err)
+	}
+	if len(decoded.User) != 1 || len(decoded.User[0]) != 8 {
+		t.Fatalf("user prefix = %q, want 8 bytes", decoded.User)
 	}
 }

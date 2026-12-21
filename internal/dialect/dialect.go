@@ -16,6 +16,8 @@ type ParsedRequest struct {
 	RawQuery string
 	Header   http.Header
 	Body     []byte
+	// AffinityPrefixBytes 限制 affinity 前缀每类消息的截断字节数；0 表示使用默认 4KB。
+	AffinityPrefixBytes int
 }
 
 type RequestMetadata struct {
